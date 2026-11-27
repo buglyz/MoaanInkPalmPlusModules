@@ -1,0 +1,15 @@
+# 息屏自动清理后台 - 保护白名单（每行一个包名，# 开头为注释）
+# 位置：/data/adb/modules/inkpalm_power_saver/keep_list.txt
+# 列表中的应用在息屏时不会被 force-stop
+
+# 阅读器（保护当前阅读进度，免去短时息屏重新冷启动）
+com.tencent.weread.eink
+org.koreader.launcher
+com.duokan.einkreader
+
+# 输入法与核心增强工具
+org.fcitx.fcitx5.android
+dev.inkpalm.pageanimation
+dev.moaan.offlinereadtime
+com.topjohnwu.magisk
+org.lsposed.manager

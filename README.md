@@ -47,6 +47,15 @@
   - 自动保持 Doze 电池优化白名单，配合 `cmd package compile -m speed -f com.tencent.weread.eink` 显著提升冷启动与驻留体验；
   - 在 Magisk 中禁用或卸载重启即可一键关闭自启。
 
+### 5. `inkpalm-power-saver`（Magisk 深度待机省电与息屏清后台模块）
+- **源码目录**：[`inkpalm-power-saver/`](./inkpalm-power-saver)
+- **成品下载**：前往 [Releases](https://github.com/buglyz/MoaanInkPalmPlusModules/releases) 下载 `inkpalm-power-saver-v1.0.zip`
+- **功能特性**：
+  - 关闭墨案默认开启的 4 项冗余后台持久化调试日志（`moanlog` / `kernel_log` / `logcat` / `logpersistd`），减少闪存损耗与耗电；
+  - 优化 Doze 休眠参数（息屏 1 分钟轻度 Doze，5 分钟深度 Doze）；
+  - 息屏持续满 **3 分钟** 自动清理非白名单第三方后台（默认白名单 `keep_list.txt` 保护微信读书、KOReader、多看、Fcitx5、翻页动画、Magisk、LSPosed 等），并强制进入深度休眠；
+  - 卸载本模块重启后自动恢复原厂 Doze 配置。
+
 ---
 
 ## 安装说明
