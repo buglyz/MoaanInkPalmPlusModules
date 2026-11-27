@@ -1,0 +1,6 @@
+id=inkpalm_weread_boost
+name=InkPalm WeRead Boost (微信读书开机自启与加速)
+version=v1.0
+versionCode=100
+author=MoaanUser
+description=开机自动拉起微信读书墨水屏版，并将其加入电池白名单与 ART speed 优化。在 Magisk 中禁用或卸载即可关闭自启。

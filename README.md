@@ -39,6 +39,14 @@
   - 配合 2GB 机型推荐 VM 参数（`vm.page-cluster=0`、`vm.swappiness=100`、`vm.vfs_cache_pressure=80`）；
   - 禁用或卸载本模块重启即恢复原厂状态，运行日志见 `/data/adb/modules/inkpalm_zram/zram.log`。
 
+### 4. `inkpalm-weread-boost`（Magisk 微信读书开机自启与加速模块）
+- **源码目录**：[`inkpalm-weread-boost/`](./inkpalm-weread-boost)
+- **成品下载**：前往 [Releases](https://github.com/buglyz/MoaanInkPalmPlusModules/releases) 下载 `inkpalm-weread-boost-v1.0.zip`
+- **功能特性**：
+  - 开机桌面就绪后自动拉起微信读书墨水屏版（`com.tencent.weread.eink/com.tencent.weread.LauncherActivity`）；
+  - 自动保持 Doze 电池优化白名单，配合 `cmd package compile -m speed -f com.tencent.weread.eink` 显著提升冷启动与驻留体验；
+  - 在 Magisk 中禁用或卸载重启即可一键关闭自启。
+
 ---
 
 ## 安装说明
