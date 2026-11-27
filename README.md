@@ -30,11 +30,20 @@
   3. **离线打开阅读数据详情页**：放行点击时间卡片的断网/未登录拦截（带滑屏防误触），断网时直接在详情页 WebView 中渲染**纯黑白高对比离线统计报表**（今日总时长、目标完成度、今日各阅读器分项明细、近 7 天每日柱状统计）；联网且已登录时仍保留原厂在线页面；
   4. **性能友好**：历史 30 天达标天数按自然日缓存，单次 IPC 查询，返回桌面零卡顿。
 
+### 3. `inkpalm-zram`（Magisk 1GB LZ4 ZRAM 内存优化模块）
+- **源码目录**：[`inkpalm-zram/`](./inkpalm-zram)
+- **成品下载**：前往 [Releases](https://github.com/buglyz/MoaanInkPalmPlusModules/releases) 下载 `inkpalm-zram-v1.0.zip`
+- **解决痛点**：墨案迷你阅 Plus 原厂 2GB RAM 默认未开启 ZRAM（`Swap: 0`），多开微信读书 / KOReader / 浏览器极易杀后台。
+- **功能特性**：
+  - 开机自动启用 **1024 MB `lz4` 压缩交换内存**（实测兼容 Magisk BusyBox `swapon`）；
+  - 配合 2GB 机型推荐 VM 参数（`vm.page-cluster=0`、`vm.swappiness=100`、`vm.vfs_cache_pressure=80`）；
+  - 禁用或卸载本模块重启即恢复原厂状态，运行日志见 `/data/adb/modules/inkpalm_zram/zram.log`。
+
 ---
 
 ## 安装说明
 
-1. **精简冻结模块**：Magisk -> 模块 -> 从本地安装 -> 选择 `inkpalm-debloat-v1.0.zip` -> 重启。
+1. **精简冻结模块 / ZRAM 内存优化模块**：Magisk -> 模块 -> 从本地安装 -> 选择 `inkpalm-debloat-v1.0.zip` / `inkpalm-zram-v1.0.zip` -> 重启。
 2. **离线阅读时间模块**：
    - 在 Magisk 中开启 Zygisk 并刷入 `LSPosed-v1.9.2-7024-zygisk-release.zip` 重启；
    - 安装 `MoanOfflineReadTime-v1.2.apk`；
