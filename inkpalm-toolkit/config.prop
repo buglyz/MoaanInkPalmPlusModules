@@ -1,0 +1,13 @@
+# InkPalm Plus Toolkit 功能开关配置 (1=启用, 0=关闭)
+# 修改位置: /data/adb/modules/inkpalm_toolkit/config.prop (修改后重启生效)
+
+# 1. 精简冻结冗余系统/预装应用 (清单见 freeze_list.txt)
+ENABLE_DEBLOAT=1
+
+# 2. 启用 LZ4 ZRAM 压缩内存与 VM 调优 (默认 1024MB)
+ENABLE_ZRAM=1
+ZRAM_SIZE_MB=1024
+
+# 3. 深度待机省电 (关闭冗余调试日志 + 深度 Doze + 息屏清后台)
+ENABLE_POWER_SAVER=1
+SCREEN_OFF_CLEAN_SEC=180

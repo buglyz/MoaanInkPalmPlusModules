@@ -1,6 +1,5 @@
 # 墨案迷你阅 Plus 冻结清单 (每行一个包名，# 开头为注释)
-# 修改位置：/data/adb/modules/inkpalm_debloat/freeze_list.txt
-# 修改后重启生效；如需手动恢复单个应用，执行: su -c "pm enable <包名>"
+# 位置：/data/adb/modules/inkpalm_toolkit/freeze_list.txt
 
 # === 1. 工厂 / 老化 / 压力测试残留 (4) ===
 com.mgs.agingtest
@@ -28,9 +27,8 @@ com.moan.cloudservices
 com.moan.browser
 cn.dictcn.android.digitize.hdsmpmoanbdc_6258
 
-# === 可选（默认已注释保留，如需冻结去掉行首 # 即可） ===
+# === 可选（默认注释保留；安装替代输入法后再取消搜狗注释） ===
 # com.duokan.einkreader
 # com.tencent.weread.eink
 # com.moan.sdmanage
-# 注意：安装并切换到其他输入法之前，切勿取消下面这行的注释！
 # com.sohu.inputmethod.sogou.oem

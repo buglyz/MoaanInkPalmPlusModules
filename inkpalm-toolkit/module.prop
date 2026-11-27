@@ -1,0 +1,6 @@
+id=inkpalm_toolkit
+name=InkPalm Plus Toolkit (精简冻结 + 1GB ZRAM + 深度省电)
+version=v1.0
+versionCode=100
+author=MoaanUser
+description=墨案迷你阅 Plus 三合一基础调优模块：冗余应用冻结、1GB LZ4 ZRAM 内存优化、关闭调试日志/深度 Doze/息屏清后台。支持 config.prop 独立开关，卸载自动恢复。

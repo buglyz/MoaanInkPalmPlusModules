@@ -1,6 +1,0 @@
-id=inkpalm_power_saver
-name=InkPalm Power Saver (深度待机省电与息屏清后台)
-version=v1.0
-versionCode=100
-author=MoaanUser
-description=关闭墨案冗余调试日志、加快进入深度 Doze 休眠，并支持息屏 3 分钟后自动清理非白名单后台（默认保护微信读书/阅读器/输入法/翻页动画）。卸载自动恢复。

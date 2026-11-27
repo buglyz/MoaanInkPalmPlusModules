@@ -1,6 +1,0 @@
-id=inkpalm_zram
-name=InkPalm Plus ZRAM 1GB (LZ4 内存优化)
-version=v1.0
-versionCode=100
-author=MoaanUser
-description=为墨案迷你阅 Plus (2GB RAM) 启用 1GB LZ4 ZRAM 压缩内存并优化 page-cluster，改善多开杀后台。卸载重启即恢复原厂。
