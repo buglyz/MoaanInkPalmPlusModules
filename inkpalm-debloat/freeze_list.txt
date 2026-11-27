@@ -1,0 +1,36 @@
+# 墨案迷你阅 Plus 冻结清单 (每行一个包名，# 开头为注释)
+# 修改位置：/data/adb/modules/inkpalm_debloat/freeze_list.txt
+# 修改后重启生效；如需手动恢复单个应用，执行: su -c "pm enable <包名>"
+
+# === 1. 工厂 / 老化 / 压力测试残留 (4) ===
+com.mgs.agingtest
+com.mgs.factorytest
+com.DeviceTest
+com.cghs.stresstest
+
+# === 2. 系统 OTA 在线升级服务 - 防误更新破坏 Root (2) ===
+com.abupdate.fota_demo_iot
+android.rockchip.update.service
+
+# === 3. 墨水屏无用打印 / 屏保 / 动态壁纸 / 系统跟踪 (7) ===
+com.android.printspooler
+com.android.bips
+com.android.printservice.recommendation
+com.android.dreams.basic
+com.android.dreams.phototable
+com.android.wallpaper.livepicker
+com.android.traceur
+
+# === 4. 墨案预装应用 (5) ===
+com.moan.appstore
+cn.wps.moffice_eng.lite
+com.moan.cloudservices
+com.moan.browser
+cn.dictcn.android.digitize.hdsmpmoanbdc_6258
+
+# === 可选（默认已注释保留，如需冻结去掉行首 # 即可） ===
+# com.duokan.einkreader
+# com.tencent.weread.eink
+# com.moan.sdmanage
+# 注意：安装并切换到其他输入法之前，切勿取消下面这行的注释！
+# com.sohu.inputmethod.sogou.oem

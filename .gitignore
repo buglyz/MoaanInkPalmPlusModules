@@ -1,0 +1,9 @@
+*.keystore
+*.jks
+*.class
+*.dex
+*.apk
+*.zip
+*.log
+.DS_Store
+Thumbs.db

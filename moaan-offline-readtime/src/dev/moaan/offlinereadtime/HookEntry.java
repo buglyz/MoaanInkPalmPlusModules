@@ -1,0 +1,257 @@
+package dev.moaan.offlinereadtime;
+
+import android.content.Context;
+import android.content.Intent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.widget.TextView;
+
+import java.util.List;
+
+import de.robv.android.xposed.IXposedHookLoadPackage;
+import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XposedHelpers;
+import de.robv.android.xposed.callbacks.XC_LoadPackage;
+
+public class HookEntry implements IXposedHookLoadPackage {
+    private static final String TARGET_PKG = "com.moan.launcher.epd305";
+    private static final String LAUNCHER_CLS = "com.moan.launcher.Launcher";
+    private static final String LAUNCHER_TOUCH_CLS = "com.moan.launcher.Launcher$8";
+    private static final String DETAIL_CLS = "com.moan.launcher.activity.ReadTimeDetailActivity";
+    private static final String BEAN_CLS = "com.moan.launcher.response.MainViewReadTimeBean";
+    private static final String SYS_UTILS_CLS = "com.moan.launcher.util.SystemUtils";
+    private static final String SP_UTILS_CLS = "com.moan.launcher.util.SharedPreferenceUtils";
+
+    private static final int ID_TODAY_FINISH_PER = 0x7f0902c6;
+    private static final int ID_DETAIL_WEBVIEW = 0x7f0902f1;
+    private static final int ID_DETAIL_SHARE = 0x7f09011d;
+    private static final int COMPLEX_UNIT_PX = 0;
+
+    private static float origNumTextSizePx = -1f;
+    private static float downX = 0f;
+    private static float downY = 0f;
+
+    @Override
+    public void handleLoadPackage(final XC_LoadPackage.LoadPackageParam lpparam) {
+        if (!TARGET_PKG.equals(lpparam.packageName)) {
+            return;
+        }
+        try {
+            final ClassLoader cl = lpparam.classLoader;
+            final Class<?> launcherCls = XposedHelpers.findClass(LAUNCHER_CLS, cl);
+            final Class<?> beanCls = XposedHelpers.findClass(BEAN_CLS, cl);
+            final Class<?> detailCls = XposedHelpers.findClass(DETAIL_CLS, cl);
+            final Class<?> sysUtilsCls = XposedHelpers.findClass(SYS_UTILS_CLS, cl);
+            final Class<?> spUtilsCls = XposedHelpers.findClass(SP_UTILS_CLS, cl);
+
+            XposedHelpers.findAndHookMethod(launcherCls, "getMainViewReadTime", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        Object launcher = param.thisObject;
+                        Context ctx = (Context) XposedHelpers.callMethod(launcher, "getApplicationContext");
+                        long todaySec = ReadStatsHelper.queryTodayReadSeconds(ctx);
+                        int finishDays = ReadStatsHelper.queryFinishDays(ctx, todaySec);
+
+                        Object bean = beanCls.newInstance();
+                        XposedHelpers.callMethod(bean, "setTargetTime", ReadStatsHelper.TARGET_MINUTES);
+                        XposedHelpers.callMethod(bean, "setReadTimeToday", todaySec);
+                        XposedHelpers.callMethod(bean, "setFinishDays", finishDays);
+
+                        if (XposedHelpers.getObjectField(launcher, "viewPagerAdapter") != null) {
+                            XposedHelpers.callMethod(launcher, "setReadTimeView", bean);
+                        }
+                        param.setResult(null);
+                    } catch (Throwable t) {
+                        XposedBridge.log("MoanOfflineReadTime getMainViewReadTime err: " + t);
+                    }
+                }
+            });
+
+            XposedHelpers.findAndHookMethod(launcherCls, "setReadTimeView", beanCls, new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        Object bean = param.args[0];
+                        long todaySec = 0L;
+                        if (bean != null) {
+                            todaySec = ((Long) XposedHelpers.callMethod(bean, "getReadTimeToday")).longValue();
+                        }
+                        updatePercentageToDuration(param.thisObject, todaySec);
+                    } catch (Throwable t) {
+                        XposedBridge.log("MoanOfflineReadTime setReadTimeView err: " + t);
+                    }
+                }
+            });
+
+            XposedHelpers.findAndHookMethod(launcherCls, "onResume", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        XposedHelpers.callMethod(param.thisObject, "getMainViewReadTime");
+                    } catch (Throwable t) {
+                        XposedBridge.log("MoanOfflineReadTime onResume err: " + t);
+                    }
+                }
+            });
+
+            Class<?> touchCls = XposedHelpers.findClass(LAUNCHER_TOUCH_CLS, cl);
+            XposedHelpers.findAndHookMethod(touchCls, "onTouch", View.class, MotionEvent.class, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        MotionEvent ev = (MotionEvent) param.args[1];
+                        if (ev == null) {
+                            return;
+                        }
+                        int action = ev.getAction();
+                        if (action == MotionEvent.ACTION_DOWN) {
+                            downX = ev.getX();
+                            downY = ev.getY();
+                        } else if (action == MotionEvent.ACTION_UP) {
+                            float dx = Math.abs(ev.getX() - downX);
+                            float dy = Math.abs(ev.getY() - downY);
+                            if (dx < 30f && dy < 30f) {
+                                Object launcher = XposedHelpers.getObjectField(param.thisObject, "this$0");
+                                Context ctx = (Context) XposedHelpers.callMethod(launcher, "getApplicationContext");
+                                Intent intent = new Intent(ctx, detailCls);
+                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                XposedHelpers.callMethod(launcher, "startActivity", intent);
+                            }
+                            param.setResult(Boolean.TRUE);
+                        }
+                    } catch (Throwable t) {
+                        XposedBridge.log("MoanOfflineReadTime onTouch err: " + t);
+                    }
+                }
+            });
+
+            XposedHelpers.findAndHookMethod(detailCls, "init", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        Object activity = param.thisObject;
+                        Context ctx = (Context) XposedHelpers.callMethod(activity, "getApplicationContext");
+                        boolean online = ((Boolean) XposedHelpers.callStaticMethod(sysUtilsCls, "isNetWorkConnected", ctx)).booleanValue();
+                        Object token = XposedHelpers.callStaticMethod(spUtilsCls, "getToken", ctx);
+                        if (online && token != null) {
+                            return;
+                        }
+
+                        XposedHelpers.callMethod(activity, "setTitle", "阅读数据（离线）");
+                        View share = (View) XposedHelpers.callMethod(activity, "findViewById", ID_DETAIL_SHARE);
+                        if (share != null) {
+                            share.setVisibility(View.GONE);
+                        }
+                        WebView wv = (WebView) XposedHelpers.callMethod(activity, "findViewById", ID_DETAIL_WEBVIEW);
+                        if (wv != null) {
+                            XposedHelpers.setObjectField(activity, "webView", wv);
+                            WebSettings ws = wv.getSettings();
+                            if (ws != null) {
+                                ws.setJavaScriptEnabled(false);
+                                ws.setDefaultTextEncodingName("UTF-8");
+                            }
+                            wv.loadDataWithBaseURL(null, OfflineReportHtml.build(ctx), "text/html", "UTF-8", null);
+                        }
+                        param.setResult(null);
+                    } catch (Throwable t) {
+                        XposedBridge.log("MoanOfflineReadTime detail init err: " + t);
+                    }
+                }
+            });
+
+            XposedBridge.log("MoanOfflineReadTime v1.2 hooked successfully.");
+        } catch (Throwable t) {
+            XposedBridge.log("MoanOfflineReadTime init err: " + t);
+        }
+    }
+
+    private static void updatePercentageToDuration(Object launcher, long todaySec) {
+        Object adapter = XposedHelpers.getObjectField(launcher, "viewPagerAdapter");
+        if (adapter == null) {
+            return;
+        }
+        List<?> views = (List<?>) XposedHelpers.callMethod(adapter, "getSubViewList");
+        if (views == null || views.isEmpty()) {
+            return;
+        }
+        View mainView = (View) views.get(0);
+        if (mainView == null) {
+            return;
+        }
+        View target = mainView.findViewById(ID_TODAY_FINISH_PER);
+        if (!(target instanceof TextView)) {
+            return;
+        }
+        TextView numTv = (TextView) target;
+        if (origNumTextSizePx <= 0f) {
+            origNumTextSizePx = numTv.getTextSize();
+        }
+        long mins = todaySec / 60L;
+
+        TextView unitTv = findPercentSibling(numTv);
+        if (mins < 60L) {
+            if (origNumTextSizePx > 0f) {
+                numTv.setTextSize(COMPLEX_UNIT_PX, origNumTextSizePx);
+            }
+            numTv.setText(String.valueOf(mins));
+            if (unitTv != null) {
+                unitTv.setText("分钟");
+                unitTv.setVisibility(View.VISIBLE);
+            } else {
+                numTv.setText(mins + "分钟");
+            }
+        } else {
+            numTv.setTextSize(18f);
+            numTv.setText(ReadStatsHelper.formatDuration(todaySec));
+            if (unitTv != null) {
+                unitTv.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    private static TextView findPercentSibling(TextView numTv) {
+        Object p = numTv.getParent();
+        if (!(p instanceof ViewGroup)) {
+            return null;
+        }
+        TextView found = searchPercentInGroup((ViewGroup) p, numTv);
+        if (found != null) {
+            return found;
+        }
+        Object gp = ((ViewGroup) p).getParent();
+        if (gp instanceof ViewGroup) {
+            return searchPercentInGroup((ViewGroup) gp, numTv);
+        }
+        return null;
+    }
+
+    private static TextView searchPercentInGroup(ViewGroup group, TextView exclude) {
+        int count = group.getChildCount();
+        for (int i = 0; i < count; i++) {
+            View child = group.getChildAt(i);
+            if (child == exclude) {
+                continue;
+            }
+            if (child instanceof TextView) {
+                CharSequence cs = ((TextView) child).getText();
+                if (cs != null) {
+                    String s = cs.toString().trim();
+                    if ("%".equals(s) || "分".equals(s) || "时".equals(s) || "m".equals(s) || "分钟".equals(s)) {
+                        return (TextView) child;
+                    }
+                }
+            } else if (child instanceof ViewGroup) {
+                TextView nested = searchPercentInGroup((ViewGroup) child, exclude);
+                if (nested != null) {
+                    return nested;
+                }
+            }
+        }
+        return null;
+    }
+}

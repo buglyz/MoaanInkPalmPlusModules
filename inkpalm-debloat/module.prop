@@ -1,0 +1,6 @@
+id=inkpalm_debloat
+name=InkPalm Plus Debloat (墨案精简冻结)
+version=v1.0
+versionCode=100
+author=MoaanUser
+description=安全冻结墨案迷你阅 Plus 冗余系统/预装应用（18个），支持自定义 freeze_list.txt，卸载模块自动一键恢复。
