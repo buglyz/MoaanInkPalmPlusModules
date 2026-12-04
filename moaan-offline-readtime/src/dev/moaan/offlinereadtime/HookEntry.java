@@ -33,6 +33,7 @@ public class HookEntry implements IXposedHookLoadPackage {
     private static final int ID_DETAIL_WEBVIEW = 0x7f0902f1;
     private static final int ID_DETAIL_SHARE = 0x7f09011d;
     private static final int COMPLEX_UNIT_PX = 0;
+    private static final int GRAVITY_CENTER = 17;
 
     private static float origNumTextSizePx = -1f;
     private static float downX = 0f;
@@ -167,7 +168,7 @@ public class HookEntry implements IXposedHookLoadPackage {
                 }
             });
 
-            XposedBridge.log("MoanOfflineReadTime v1.3 hooked successfully.");
+            XposedBridge.log("MoanOfflineReadTime v1.4 hooked successfully.");
         } catch (Throwable t) {
             XposedBridge.log("MoanOfflineReadTime init err: " + t);
         }
@@ -198,6 +199,9 @@ public class HookEntry implements IXposedHookLoadPackage {
 
         TextView unitTv = findPercentSibling(numTv);
         if (mins < 60L) {
+            numTv.setSingleLine(true);
+            numTv.setMaxLines(1);
+            numTv.setLineSpacing(0f, 1.0f);
             if (origNumTextSizePx > 0f) {
                 numTv.setTextSize(COMPLEX_UNIT_PX, origNumTextSizePx);
             }
@@ -212,9 +216,11 @@ public class HookEntry implements IXposedHookLoadPackage {
             long hours = mins / 60L;
             long remMins = mins % 60L;
             float basePx = (origNumTextSizePx > 0f) ? origNumTextSizePx : 96f;
-            float scale = (hours >= 10L) ? 0.62f : 0.72f;
-            numTv.setSingleLine(true);
-            numTv.setTextSize(COMPLEX_UNIT_PX, basePx * scale);
+            numTv.setSingleLine(false);
+            numTv.setMaxLines(2);
+            numTv.setGravity(GRAVITY_CENTER);
+            numTv.setLineSpacing(0f, 0.85f);
+            numTv.setTextSize(COMPLEX_UNIT_PX, basePx * 0.62f);
             numTv.setText(buildHourSpan(hours, remMins));
             if (unitTv != null) {
                 unitTv.setVisibility(View.GONE);
@@ -227,11 +233,12 @@ public class HookEntry implements IXposedHookLoadPackage {
         sb.append(String.valueOf(hours));
         int u1Start = sb.length();
         sb.append("小时");
-        sb.setSpan(new RelativeSizeSpan(0.42f), u1Start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new RelativeSizeSpan(0.45f), u1Start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.append("\n");
         sb.append(String.valueOf(remMins));
         int u2Start = sb.length();
         sb.append("分钟");
-        sb.setSpan(new RelativeSizeSpan(0.42f), u2Start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new RelativeSizeSpan(0.45f), u2Start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return sb;
     }
 

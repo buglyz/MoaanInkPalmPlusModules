@@ -31,7 +31,7 @@
 
 ### 3. `moaan-offline-readtime`（LSPosed 墨案原厂桌面离线阅读时间 · 按需选装）
 - **源码目录**：[`moaan-offline-readtime/`](./moaan-offline-readtime)
-- **成品下载**：前往 [Releases](https://github.com/buglyz/MoaanInkPalmPlusModules/releases) 下载 `MoanOfflineReadTime-v1.3.apk`
+- **成品下载**：前往 [Releases](https://github.com/buglyz/MoaanInkPalmPlusModules/releases) 下载 `MoanOfflineReadTime-v1.4.apk`
 - **适用作用域**：`com.moan.launcher.epd305`（墨案默认桌面）
 - **功能特性**：
   - 完全离线实时统计本机阅读时长（基于 `UsageStatsManager` 与墨案 `ReadAppList.xml` 白名单，30 天历史达标天数按日缓存零卡顿）；
@@ -43,4 +43,4 @@
 ## 安装说明
 
 1. **Magisk 模块**：Magisk -> 模块 -> 从本地安装 -> 选择 `inkpalm-toolkit-v1.0.zip`（以及可选的 `inkpalm-weread-boost-v1.0.zip`）-> 重启。
-2. **LSPosed 模块**：Magisk 开启 Zygisk 并刷入 `LSPosed-v1.9.2-7024-zygisk-release.zip` 重启 -> 安装 `MoanOfflineReadTime-v1.3.apk` -> 在 LSPosed 中启用并勾选 `com.moan.launcher.epd305` -> 重启生效。
+2. **LSPosed 模块**：Magisk 开启 Zygisk 并刷入 `LSPosed-v1.9.2-7024-zygisk-release.zip` 重启 -> 安装 `MoanOfflineReadTime-v1.4.apk` -> 在 LSPosed 中启用并勾选 `com.moan.launcher.epd305` -> 重启生效。
