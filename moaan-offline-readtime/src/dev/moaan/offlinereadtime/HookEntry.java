@@ -238,8 +238,9 @@ public class HookEntry implements IXposedHookLoadPackage {
             numTv.setSingleLine(false);
             numTv.setMaxLines(2);
             numTv.setGravity(GRAVITY_CENTER);
-            numTv.setLineSpacing(0f, 0.85f);
-            numTv.setTextSize(COMPLEX_UNIT_PX, basePx * 0.62f);
+            numTv.setIncludeFontPadding(false);
+            numTv.setLineSpacing(0f, 0.82f);
+            numTv.setTextSize(COMPLEX_UNIT_PX, basePx * 0.78f);
             numTv.setText(buildHourSpan(hours, remMins));
             if (unitTv != null) {
                 unitTv.setVisibility(View.GONE);
@@ -252,12 +253,12 @@ public class HookEntry implements IXposedHookLoadPackage {
         sb.append(String.valueOf(hours));
         int u1 = sb.length();
         sb.append("小时");
-        sb.setSpan(new RelativeSizeSpan(0.45f), u1, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new RelativeSizeSpan(0.46f), u1, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         sb.append("\n");
         sb.append(String.valueOf(remMins));
         int u2 = sb.length();
         sb.append("分钟");
-        sb.setSpan(new RelativeSizeSpan(0.45f), u2, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new RelativeSizeSpan(0.46f), u2, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return sb;
     }
 
