@@ -69,9 +69,20 @@ public class HookEntry implements IXposedHookLoadPackage {
                         XposedHelpers.callMethod(bean, "setReadTimeToday", todaySec);
                         XposedHelpers.callMethod(bean, "setFinishDays", finishDays);
 
-                        if (XposedHelpers.getObjectField(launcher, "viewPagerAdapter") != null) {
-                            XposedHelpers.callMethod(launcher, "setReadTimeView", bean);
-                        }
+                        final Object finalLauncher = launcher;
+                        final Object finalBean = bean;
+                        XposedHelpers.callMethod(finalLauncher, "runOnUiThread", new Runnable() {
+                            @Override
+                            public void run() {
+                                try {
+                                    if (XposedHelpers.getObjectField(finalLauncher, "viewPagerAdapter") != null) {
+                                        XposedHelpers.callMethod(finalLauncher, "setReadTimeView", finalBean);
+                                    }
+                                } catch (Throwable t) {
+                                    XposedBridge.log("MoanOfflineReadTime ui setReadTimeView err: " + t);
+                                }
+                            }
+                        });
                         param.setResult(null);
                     } catch (Throwable t) {
                         XposedBridge.log("MoanOfflineReadTime getMainViewReadTime err: " + t);
@@ -252,27 +263,18 @@ public class HookEntry implements IXposedHookLoadPackage {
 
     private static TextView findPercentSibling(TextView numTv) {
         Object p = numTv.getParent();
-        if (!(p instanceof ViewGroup)) {
-            return null;
-        }
+        if (!(p instanceof ViewGroup)) return null;
         TextView found = searchPercentInGroup((ViewGroup) p, numTv);
-        if (found != null) {
-            return found;
-        }
+        if (found != null) return found;
         Object gp = ((ViewGroup) p).getParent();
-        if (gp instanceof ViewGroup) {
-            return searchPercentInGroup((ViewGroup) gp, numTv);
-        }
-        return null;
+        return (gp instanceof ViewGroup) ? searchPercentInGroup((ViewGroup) gp, numTv) : null;
     }
 
     private static TextView searchPercentInGroup(ViewGroup group, TextView exclude) {
         int count = group.getChildCount();
         for (int i = 0; i < count; i++) {
             View child = group.getChildAt(i);
-            if (child == exclude) {
-                continue;
-            }
+            if (child == exclude) continue;
             if (child instanceof TextView) {
                 CharSequence cs = ((TextView) child).getText();
                 if (cs != null) {
@@ -283,9 +285,7 @@ public class HookEntry implements IXposedHookLoadPackage {
                 }
             } else if (child instanceof ViewGroup) {
                 TextView nested = searchPercentInGroup((ViewGroup) child, exclude);
-                if (nested != null) {
-                    return nested;
-                }
+                if (nested != null) return nested;
             }
         }
         return null;
