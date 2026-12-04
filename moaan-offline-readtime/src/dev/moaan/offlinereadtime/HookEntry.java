@@ -27,8 +27,6 @@ public class HookEntry implements IXposedHookLoadPackage {
     private static final String LAUNCHER_TOUCH_CLS = "com.moan.launcher.Launcher$8";
     private static final String DETAIL_CLS = "com.moan.launcher.activity.ReadTimeDetailActivity";
     private static final String BEAN_CLS = "com.moan.launcher.response.MainViewReadTimeBean";
-    private static final String SYS_UTILS_CLS = "com.moan.launcher.util.SystemUtils";
-    private static final String SP_UTILS_CLS = "com.moan.launcher.util.SharedPreferenceUtils";
 
     private static final int ID_TODAY_FINISH_PER = 0x7f0902c6;
     private static final int ID_DETAIL_WEBVIEW = 0x7f0902f1;
@@ -50,8 +48,6 @@ public class HookEntry implements IXposedHookLoadPackage {
             final Class<?> launcherCls = XposedHelpers.findClass(LAUNCHER_CLS, cl);
             final Class<?> beanCls = XposedHelpers.findClass(BEAN_CLS, cl);
             final Class<?> detailCls = XposedHelpers.findClass(DETAIL_CLS, cl);
-            final Class<?> sysUtilsCls = XposedHelpers.findClass(SYS_UTILS_CLS, cl);
-            final Class<?> spUtilsCls = XposedHelpers.findClass(SP_UTILS_CLS, cl);
 
             XposedHelpers.findAndHookMethod(launcherCls, "getMainViewReadTime", new XC_MethodHook() {
                 @Override
@@ -123,9 +119,7 @@ public class HookEntry implements IXposedHookLoadPackage {
                 protected void beforeHookedMethod(MethodHookParam param) {
                     try {
                         MotionEvent ev = (MotionEvent) param.args[1];
-                        if (ev == null) {
-                            return;
-                        }
+                        if (ev == null) return;
                         int action = ev.getAction();
                         if (action == MotionEvent.ACTION_DOWN) {
                             downX = ev.getX();
@@ -152,17 +146,9 @@ public class HookEntry implements IXposedHookLoadPackage {
                     try {
                         final Object activity = param.thisObject;
                         final Context ctx = (Context) XposedHelpers.callMethod(activity, "getApplicationContext");
-                        boolean online = ((Boolean) XposedHelpers.callStaticMethod(sysUtilsCls, "isNetWorkConnected", ctx)).booleanValue();
-                        Object token = XposedHelpers.callStaticMethod(spUtilsCls, "getToken", ctx);
-                        if (online && token != null) {
-                            return;
-                        }
-
-                        XposedHelpers.callMethod(activity, "setTitle", "阅读数据（离线）");
+                        XposedHelpers.callMethod(activity, "setTitle", "阅读数据");
                         View share = (View) XposedHelpers.callMethod(activity, "findViewById", ID_DETAIL_SHARE);
-                        if (share != null) {
-                            share.setVisibility(View.GONE);
-                        }
+                        if (share != null) share.setVisibility(View.GONE);
                         final WebView wv = (WebView) XposedHelpers.callMethod(activity, "findViewById", ID_DETAIL_WEBVIEW);
                         if (wv != null) {
                             XposedHelpers.setObjectField(activity, "webView", wv);
@@ -179,8 +165,7 @@ public class HookEntry implements IXposedHookLoadPackage {
                                             int m = Integer.parseInt(url.substring("moaan://setTarget?min=".length()));
                                             LocalReadStore.setTargetMinutes(ctx, m);
                                             view.loadDataWithBaseURL(null, OfflineReportHtml.build(ctx), "text/html", "UTF-8", null);
-                                        } catch (Throwable ignored) {
-                                        }
+                                        } catch (Throwable ignored) {}
                                         return true;
                                     }
                                     return false;
@@ -211,10 +196,11 @@ public class HookEntry implements IXposedHookLoadPackage {
         View target = mainView.findViewById(ID_TODAY_FINISH_PER);
         if (!(target instanceof TextView)) return;
         TextView numTv = (TextView) target;
-        if (origNumTextSizePx <= 0f) {
-            origNumTextSizePx = numTv.getTextSize();
-        }
+        if (origNumTextSizePx <= 0f) origNumTextSizePx = numTv.getTextSize();
         long mins = todaySec / 60L;
+        hideTodayFinishLabel(numTv);
+        Object parentObj = numTv.getParent();
+        if (parentObj instanceof View) ((View) parentObj).setTranslationY(mins >= 60L ? -42f : -14f);
 
         TextView unitTv = findPercentSibling(numTv);
         if (mins < 60L) {
@@ -260,6 +246,24 @@ public class HookEntry implements IXposedHookLoadPackage {
         sb.append("分钟");
         sb.setSpan(new RelativeSizeSpan(0.46f), u2, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return sb;
+    }
+
+    private static void hideTodayFinishLabel(TextView numTv) {
+        Object p = numTv.getParent();
+        if (!(p instanceof ViewGroup)) return;
+        Object gp = ((ViewGroup) p).getParent();
+        if (!(gp instanceof ViewGroup)) return;
+        ViewGroup circleGroup = (ViewGroup) gp;
+        int count = circleGroup.getChildCount();
+        for (int i = 0; i < count; i++) {
+            View child = circleGroup.getChildAt(i);
+            if (child instanceof TextView) {
+                CharSequence cs = ((TextView) child).getText();
+                if (cs != null && "今日完成".equals(cs.toString().trim())) {
+                    child.setVisibility(View.GONE);
+                }
+            }
+        }
     }
 
     private static TextView findPercentSibling(TextView numTv) {
