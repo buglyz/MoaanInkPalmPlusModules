@@ -10,6 +10,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.TextView;
 
 import java.util.List;
@@ -58,11 +59,13 @@ public class HookEntry implements IXposedHookLoadPackage {
                     try {
                         Object launcher = param.thisObject;
                         Context ctx = (Context) XposedHelpers.callMethod(launcher, "getApplicationContext");
-                        long todaySec = ReadStatsHelper.queryTodayReadSeconds(ctx);
-                        int finishDays = ReadStatsHelper.queryFinishDays(ctx, todaySec);
+                        ReadStatsHelper.syncRecentHistoryIfNeeded(ctx, false);
+                        int targetMin = LocalReadStore.getTargetMinutes(ctx);
+                        long todaySec = ReadStatsHelper.queryAndPersistTodaySeconds(ctx);
+                        int finishDays = LocalReadStore.getTotalFinishDays(ctx, targetMin);
 
                         Object bean = beanCls.newInstance();
-                        XposedHelpers.callMethod(bean, "setTargetTime", ReadStatsHelper.TARGET_MINUTES);
+                        XposedHelpers.callMethod(bean, "setTargetTime", targetMin);
                         XposedHelpers.callMethod(bean, "setReadTimeToday", todaySec);
                         XposedHelpers.callMethod(bean, "setFinishDays", finishDays);
 
@@ -117,9 +120,7 @@ public class HookEntry implements IXposedHookLoadPackage {
                             downX = ev.getX();
                             downY = ev.getY();
                         } else if (action == MotionEvent.ACTION_UP) {
-                            float dx = Math.abs(ev.getX() - downX);
-                            float dy = Math.abs(ev.getY() - downY);
-                            if (dx < 30f && dy < 30f) {
+                            if (Math.abs(ev.getX() - downX) < 30f && Math.abs(ev.getY() - downY) < 30f) {
                                 Object launcher = XposedHelpers.getObjectField(param.thisObject, "this$0");
                                 Context ctx = (Context) XposedHelpers.callMethod(launcher, "getApplicationContext");
                                 Intent intent = new Intent(ctx, detailCls);
@@ -138,8 +139,8 @@ public class HookEntry implements IXposedHookLoadPackage {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
                     try {
-                        Object activity = param.thisObject;
-                        Context ctx = (Context) XposedHelpers.callMethod(activity, "getApplicationContext");
+                        final Object activity = param.thisObject;
+                        final Context ctx = (Context) XposedHelpers.callMethod(activity, "getApplicationContext");
                         boolean online = ((Boolean) XposedHelpers.callStaticMethod(sysUtilsCls, "isNetWorkConnected", ctx)).booleanValue();
                         Object token = XposedHelpers.callStaticMethod(spUtilsCls, "getToken", ctx);
                         if (online && token != null) {
@@ -151,7 +152,7 @@ public class HookEntry implements IXposedHookLoadPackage {
                         if (share != null) {
                             share.setVisibility(View.GONE);
                         }
-                        WebView wv = (WebView) XposedHelpers.callMethod(activity, "findViewById", ID_DETAIL_WEBVIEW);
+                        final WebView wv = (WebView) XposedHelpers.callMethod(activity, "findViewById", ID_DETAIL_WEBVIEW);
                         if (wv != null) {
                             XposedHelpers.setObjectField(activity, "webView", wv);
                             WebSettings ws = wv.getSettings();
@@ -159,6 +160,21 @@ public class HookEntry implements IXposedHookLoadPackage {
                                 ws.setJavaScriptEnabled(false);
                                 ws.setDefaultTextEncodingName("UTF-8");
                             }
+                            wv.setWebViewClient(new WebViewClient() {
+                                @Override
+                                public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                                    if (url != null && url.startsWith("moaan://setTarget?min=")) {
+                                        try {
+                                            int m = Integer.parseInt(url.substring("moaan://setTarget?min=".length()));
+                                            LocalReadStore.setTargetMinutes(ctx, m);
+                                            view.loadDataWithBaseURL(null, OfflineReportHtml.build(ctx), "text/html", "UTF-8", null);
+                                        } catch (Throwable ignored) {
+                                        }
+                                        return true;
+                                    }
+                                    return false;
+                                }
+                            });
                             wv.loadDataWithBaseURL(null, OfflineReportHtml.build(ctx), "text/html", "UTF-8", null);
                         }
                         param.setResult(null);
@@ -168,7 +184,7 @@ public class HookEntry implements IXposedHookLoadPackage {
                 }
             });
 
-            XposedBridge.log("MoanOfflineReadTime v1.4 hooked successfully.");
+            XposedBridge.log("MoanOfflineReadTime v2.0 hooked successfully.");
         } catch (Throwable t) {
             XposedBridge.log("MoanOfflineReadTime init err: " + t);
         }
@@ -176,21 +192,13 @@ public class HookEntry implements IXposedHookLoadPackage {
 
     private static void updatePercentageToDuration(Object launcher, long todaySec) {
         Object adapter = XposedHelpers.getObjectField(launcher, "viewPagerAdapter");
-        if (adapter == null) {
-            return;
-        }
+        if (adapter == null) return;
         List<?> views = (List<?>) XposedHelpers.callMethod(adapter, "getSubViewList");
-        if (views == null || views.isEmpty()) {
-            return;
-        }
+        if (views == null || views.isEmpty()) return;
         View mainView = (View) views.get(0);
-        if (mainView == null) {
-            return;
-        }
+        if (mainView == null) return;
         View target = mainView.findViewById(ID_TODAY_FINISH_PER);
-        if (!(target instanceof TextView)) {
-            return;
-        }
+        if (!(target instanceof TextView)) return;
         TextView numTv = (TextView) target;
         if (origNumTextSizePx <= 0f) {
             origNumTextSizePx = numTv.getTextSize();
@@ -231,14 +239,14 @@ public class HookEntry implements IXposedHookLoadPackage {
     private static CharSequence buildHourSpan(long hours, long remMins) {
         SpannableStringBuilder sb = new SpannableStringBuilder();
         sb.append(String.valueOf(hours));
-        int u1Start = sb.length();
+        int u1 = sb.length();
         sb.append("小时");
-        sb.setSpan(new RelativeSizeSpan(0.45f), u1Start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new RelativeSizeSpan(0.45f), u1, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         sb.append("\n");
         sb.append(String.valueOf(remMins));
-        int u2Start = sb.length();
+        int u2 = sb.length();
         sb.append("分钟");
-        sb.setSpan(new RelativeSizeSpan(0.45f), u2Start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new RelativeSizeSpan(0.45f), u2, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return sb;
     }
 

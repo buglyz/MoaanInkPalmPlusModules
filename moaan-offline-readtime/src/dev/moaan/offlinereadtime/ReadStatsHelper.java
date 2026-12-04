@@ -15,11 +15,11 @@ import java.util.Map;
 import java.util.Set;
 
 public final class ReadStatsHelper {
-    public static final int TARGET_MINUTES = 30;
     private static final long ONE_DAY_MS = 24L * 3600L * 1000L;
+    private static final long LOOKBACK_MS = 12L * 3600L * 1000L;
+    private static final long MAX_SESSION_MS = 6L * 3600L * 1000L;
 
-    private static volatile long cachedHistoryDayKey = -1L;
-    private static volatile int cachedPastFinishDays = 0;
+    private static volatile long lastSyncedDayKey = -1L;
 
     private static final Set<String> FALLBACK_READ_APPS = new HashSet<String>(Arrays.asList(
             "com.tencent.weread.eink", "com.tencent.weread",
@@ -83,6 +83,10 @@ public final class ReadStatsHelper {
         return cal.getTimeInMillis();
     }
 
+    /**
+     * 精确计算 [startMs, endMs] 窗口内各阅读器前台秒数。
+     * 向前追溯 12 小时事件流，精准切分跨午夜连续阅读会话，不漏算也不重复。
+     */
     public static Map<String, Long> queryPerAppSeconds(Context ctx, long startMs, long endMs) {
         Map<String, Long> perAppMs = new HashMap<String, Long>();
         UsageStatsManager usm = (UsageStatsManager) ctx.getSystemService("usagestats");
@@ -93,7 +97,8 @@ public final class ReadStatsHelper {
         long totalMs = 0L;
 
         try {
-            UsageEvents events = usm.queryEvents(startMs, endMs);
+            long queryStart = (startMs > LOOKBACK_MS) ? (startMs - LOOKBACK_MS) : 0L;
+            UsageEvents events = usm.queryEvents(queryStart, endMs);
             if (events != null) {
                 Map<String, Long> fgStart = new HashMap<String, Long>();
                 UsageEvents.Event ev = new UsageEvents.Event();
@@ -101,13 +106,9 @@ public final class ReadStatsHelper {
                     events.getNextEvent(ev);
                     int type = ev.getEventType();
                     long ts = ev.getTimeStamp();
-                    if (type == 16) {
+                    if (type == 16) { // SCREEN_NON_INTERACTIVE
                         for (Map.Entry<String, Long> active : fgStart.entrySet()) {
-                            long delta = ts - active.getValue().longValue();
-                            if (delta > 0L && delta < 6L * 3600L * 1000L) {
-                                addMs(perAppMs, active.getKey(), delta);
-                                totalMs += delta;
-                            }
+                            totalMs += addOverlap(perAppMs, active.getKey(), active.getValue().longValue(), ts, startMs, endMs);
                         }
                         fgStart.clear();
                         continue;
@@ -116,18 +117,18 @@ public final class ReadStatsHelper {
                     if (pkg == null || !readApps.contains(pkg)) {
                         continue;
                     }
-                    if (type == 1) {
+                    if (type == 1) { // ACTIVITY_RESUMED
                         fgStart.put(pkg, Long.valueOf(ts));
-                    } else if (type == 2) {
+                    } else if (type == 2) { // ACTIVITY_PAUSED
                         Long st = fgStart.remove(pkg);
-                        if (st != null && ts > st.longValue()) {
-                            long delta = ts - st.longValue();
-                            if (delta < 6L * 3600L * 1000L) {
-                                addMs(perAppMs, pkg, delta);
-                                totalMs += delta;
-                            }
+                        if (st != null) {
+                            totalMs += addOverlap(perAppMs, pkg, st.longValue(), ts, startMs, endMs);
                         }
                     }
+                }
+                // 若截止 endMs（如当天午夜或当前时刻）仍有阅读器在前台，结算至 endMs
+                for (Map.Entry<String, Long> active : fgStart.entrySet()) {
+                    totalMs += addOverlap(perAppMs, active.getKey(), active.getValue().longValue(), endMs, startMs, endMs);
                 }
             }
         } catch (Throwable ignored) {
@@ -157,65 +158,81 @@ public final class ReadStatsHelper {
         return perAppSec;
     }
 
+    private static long addOverlap(Map<String, Long> map, String pkg, long segStart, long segEnd, long winStart, long winEnd) {
+        if (segEnd <= segStart || (segEnd - segStart) >= MAX_SESSION_MS) {
+            return 0L;
+        }
+        long s = (segStart > winStart) ? segStart : winStart;
+        long e = (segEnd < winEnd) ? segEnd : winEnd;
+        if (e > s) {
+            long delta = e - s;
+            addMs(map, pkg, delta);
+            return delta;
+        }
+        return 0L;
+    }
+
     private static void addMs(Map<String, Long> map, String pkg, long delta) {
         Long prev = map.get(pkg);
         map.put(pkg, Long.valueOf((prev == null ? 0L : prev.longValue()) + delta));
     }
 
-    public static long queryTodayReadSeconds(Context ctx) {
-        Map<String, Long> m = queryPerAppSeconds(ctx, getStartOfDayMillis(0), System.currentTimeMillis());
+    public static long sumValues(Map<String, Long> map) {
         long sum = 0L;
-        for (Long v : m.values()) {
+        for (Long v : map.values()) {
             sum += v.longValue();
         }
         return sum;
     }
 
-    public static int queryFinishDays(Context ctx, long todaySec) {
+    public static long queryAndPersistTodaySeconds(Context ctx) {
         long todayStart = getStartOfDayMillis(0);
-        if (cachedHistoryDayKey != todayStart) {
-            cachedPastFinishDays = computePastFinishDays(ctx, todayStart);
-            cachedHistoryDayKey = todayStart;
-        }
-        int todayCount = (todaySec >= TARGET_MINUTES * 60L) ? 1 : 0;
-        return cachedPastFinishDays + todayCount;
+        long now = System.currentTimeMillis();
+        long measured = sumValues(queryPerAppSeconds(ctx, todayStart, now));
+        return LocalReadStore.saveDaySecondsMax(ctx, LocalReadStore.toDateKey(todayStart), measured);
     }
 
-    private static int computePastFinishDays(Context ctx, long todayStart) {
-        int days = 0;
+    /** 每天自动把过去 10 天内系统 UsageStats 数据同步补齐进永久本地账本（单调不减） */
+    public static void syncRecentHistoryIfNeeded(Context ctx, boolean force) {
+        long todayStart = getStartOfDayMillis(0);
+        if (!force && lastSyncedDayKey == todayStart) {
+            return;
+        }
+        lastSyncedDayKey = todayStart;
         try {
             UsageStatsManager usm = (UsageStatsManager) ctx.getSystemService("usagestats");
             if (usm == null) {
-                return 0;
+                return;
             }
             Set<String> readApps = loadReadApps(ctx);
-            long rangeStart = todayStart - 29L * ONE_DAY_MS;
+            long rangeStart = todayStart - 10L * ONE_DAY_MS;
             List<UsageStats> stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, rangeStart, todayStart);
-            if (stats == null) {
-                return 0;
+            if (stats != null) {
+                Map<String, Long> perDayMs = new HashMap<String, Long>();
+                for (UsageStats st : stats) {
+                    if (!readApps.contains(st.getPackageName())) {
+                        continue;
+                    }
+                    long t = st.getTotalTimeInForeground();
+                    long mid = (st.getFirstTimeStamp() + st.getLastTimeStamp()) / 2L;
+                    if (t <= 0L || mid < rangeStart || mid >= todayStart) {
+                        continue;
+                    }
+                    String key = LocalReadStore.toDateKey(mid);
+                    Long prev = perDayMs.get(key);
+                    perDayMs.put(key, Long.valueOf((prev == null ? 0L : prev.longValue()) + t));
+                }
+                for (Map.Entry<String, Long> e : perDayMs.entrySet()) {
+                    LocalReadStore.saveDaySecondsMax(ctx, e.getKey(), e.getValue().longValue() / 1000L);
+                }
             }
-            Map<Long, Long> perDayMs = new HashMap<Long, Long>();
-            for (UsageStats st : stats) {
-                if (!readApps.contains(st.getPackageName())) {
-                    continue;
-                }
-                long t = st.getTotalTimeInForeground();
-                long mid = (st.getFirstTimeStamp() + st.getLastTimeStamp()) / 2L;
-                if (t <= 0L || mid < rangeStart || mid >= todayStart) {
-                    continue;
-                }
-                long dayIdx = (mid - rangeStart) / ONE_DAY_MS;
-                Long prev = perDayMs.get(Long.valueOf(dayIdx));
-                perDayMs.put(Long.valueOf(dayIdx), Long.valueOf((prev == null ? 0L : prev.longValue()) + t));
-            }
-            long thresholdMs = TARGET_MINUTES * 60L * 1000L;
-            for (Long v : perDayMs.values()) {
-                if (v.longValue() >= thresholdMs) {
-                    days++;
-                }
+            // 昨天额外用跨午夜事件流精准补录一次
+            long yStart = getStartOfDayMillis(1);
+            long ySec = sumValues(queryPerAppSeconds(ctx, yStart, todayStart));
+            if (ySec > 0L) {
+                LocalReadStore.saveDaySecondsMax(ctx, LocalReadStore.toDateKey(yStart), ySec);
             }
         } catch (Throwable ignored) {
         }
-        return days;
     }
 }

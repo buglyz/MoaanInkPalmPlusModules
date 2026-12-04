@@ -14,18 +14,27 @@ import java.util.Locale;
 import java.util.Map;
 
 public final class OfflineReportHtml {
+    private static final int[] TARGET_OPTIONS = new int[]{30, 45, 60, 90};
+
     private OfflineReportHtml() {}
 
     public static String build(Context ctx) {
+        ReadStatsHelper.syncRecentHistoryIfNeeded(ctx, true);
+        int targetMin = LocalReadStore.getTargetMinutes(ctx);
+        long targetSec = targetMin * 60L;
+
         long now = System.currentTimeMillis();
         long todayStart = ReadStatsHelper.getStartOfDayMillis(0);
         Map<String, Long> todayApps = ReadStatsHelper.queryPerAppSeconds(ctx, todayStart, now);
-        long todaySec = 0L;
+        long measuredToday = ReadStatsHelper.sumValues(todayApps);
+        long todaySec = LocalReadStore.saveDaySecondsMax(ctx, LocalReadStore.toDateKey(todayStart), measuredToday);
+
+        long allTimeSec = LocalReadStore.getAllTimeTotalSeconds(ctx);
+        int totalFinishDays = LocalReadStore.getTotalFinishDays(ctx, targetMin);
+
         List<Map.Entry<String, Long>> appList = new ArrayList<Map.Entry<String, Long>>();
         for (Map.Entry<String, Long> e : todayApps.entrySet()) {
-            long sec = e.getValue().longValue();
-            todaySec += sec;
-            if (sec >= 60L) {
+            if (e.getValue().longValue() >= 60L) {
                 appList.add(e);
             }
         }
@@ -36,86 +45,115 @@ public final class OfflineReportHtml {
             }
         });
 
-        SimpleDateFormat fmt = new SimpleDateFormat("MM-dd (E)", Locale.CHINA);
-        long weekTotalSec = 0L;
-        int weekFinish = 0;
-        long targetSec = ReadStatsHelper.TARGET_MINUTES * 60L;
-        long maxSec = targetSec;
-        long[] daySecs = new long[7];
-        String[] dayLabels = new String[7];
-
-        for (int i = 0; i < 7; i++) {
-            long s = ReadStatsHelper.getStartOfDayMillis(i);
-            long e = (i == 0) ? now : ReadStatsHelper.getStartOfDayMillis(i - 1);
-            long sec = (i == 0) ? todaySec : sumValues(ReadStatsHelper.queryPerAppSeconds(ctx, s, e));
-            daySecs[i] = sec;
-            dayLabels[i] = (i == 0) ? "今天" : fmt.format(new Date(s));
-            weekTotalSec += sec;
-            if (sec >= targetSec) {
-                weekFinish++;
-            }
-            if (sec > maxSec) {
-                maxSec = sec;
-            }
-        }
-
-        StringBuilder daysHtml = new StringBuilder();
-        for (int i = 0; i < 7; i++) {
-            int pct = (int) Math.min(100L, (daySecs[i] * 100L) / maxSec);
-            String mark = (daySecs[i] >= targetSec) ? " ✓" : "";
-            daysHtml.append("<div class='row'><div class='row-head'><span>")
-                    .append(dayLabels[i]).append(mark).append("</span><b>")
-                    .append(ReadStatsHelper.formatDuration(daySecs[i])).append("</b></div>")
-                    .append("<div class='bar-bg'><div class='bar-fg' style='width:")
-                    .append(pct).append("%'></div></div></div>");
-        }
-
-        StringBuilder appsHtml = new StringBuilder();
-        if (appList.isEmpty()) {
-            appsHtml.append("<div class='empty'>今日暂无满 1 分钟的阅读记录</div>");
-        } else {
-            for (Map.Entry<String, Long> entry : appList) {
-                appsHtml.append("<div class='app-row'><span>")
-                        .append(escapeHtml(getAppLabel(ctx, entry.getKey())))
-                        .append("</span><b>")
-                        .append(ReadStatsHelper.formatDuration(entry.getValue().longValue()))
-                        .append("</b></div>");
-            }
-        }
+        String targetBtns = buildTargetButtons(targetMin);
+        String heatmapHtml = build30DayHeatmap(ctx, targetSec);
+        String weekHtml = build7DayBars(ctx, todaySec, targetSec);
+        String appsHtml = buildAppRows(ctx, appList);
 
         int todayPct = (int) Math.min(100L, (todaySec * 100L) / targetSec);
         return "<!DOCTYPE html><html><head><meta charset='utf-8'>"
                 + "<meta name='viewport' content='width=device-width,initial-scale=1'>"
                 + "<style>"
-                + "body{margin:0;padding:16px;background:#fff;color:#000;font-family:sans-serif;line-height:1.5;}"
-                + ".card{border:2px solid #000;border-radius:8px;padding:14px;margin-bottom:14px;}"
-                + ".title{font-size:15px;font-weight:bold;border-bottom:1px solid #000;padding-bottom:6px;margin-bottom:10px;}"
-                + ".big{font-size:32px;font-weight:bold;margin:6px 0;}"
-                + ".sub{font-size:13px;color:#222;margin-bottom:8px;}"
+                + "body{margin:0;padding:14px;background:#fff;color:#000;font-family:sans-serif;line-height:1.45;}"
+                + ".card{border:2px solid #000;border-radius:8px;padding:12px;margin-bottom:12px;}"
+                + ".title{font-size:15px;font-weight:bold;border-bottom:1px solid #000;padding-bottom:6px;margin-bottom:10px;display:flex;justify-content:space-between;}"
+                + ".big{font-size:32px;font-weight:bold;margin:4px 0;}"
+                + ".sub{font-size:13px;color:#111;margin-bottom:8px;}"
                 + ".bar-bg{width:100%;height:10px;border:1px solid #000;background:#fff;}"
                 + ".bar-fg{height:100%;background:#000;}"
-                + ".row{margin-bottom:10px;}"
-                + ".row-head,.app-row{display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px;}"
+                + ".btns{display:flex;gap:8px;margin-top:10px;}"
+                + ".btn{flex:1;text-align:center;padding:6px 0;border:1.5px solid #000;border-radius:6px;text-decoration:none;color:#000;font-size:13px;font-weight:bold;}"
+                + ".btn.on{background:#000;color:#fff;}"
+                + ".heat{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;}"
+                + ".cell{border:1px solid #000;border-radius:4px;text-align:center;padding:5px 0;font-size:12px;}"
+                + ".c0{background:#fff;color:#666;}"
+                + ".c1{background:#d8d8d8;color:#000;font-weight:bold;}"
+                + ".c2{background:#000;color:#fff;font-weight:bold;}"
+                + ".legend{font-size:11px;color:#333;margin-top:8px;display:flex;gap:12px;}"
+                + ".row{margin-bottom:9px;}"
+                + ".row-head,.app-row{display:flex;justify-content:space-between;font-size:14px;margin-bottom:3px;}"
                 + ".app-row{padding:6px 0;border-bottom:1px dashed #666;}"
                 + ".app-row:last-child{border-bottom:none;}"
-                + ".empty{font-size:14px;color:#444;padding:6px 0;}"
+                + ".empty{font-size:13px;color:#444;padding:4px 0;}"
                 + "</style></head><body>"
-                + "<div class='card'><div class='title'>今日阅读（离线本地统计）</div>"
+                + "<div class='card'><div class='title'><span>今日阅读（永久本地账本）</span><span>目标 " + targetMin + "分钟</span></div>"
                 + "<div class='big'>" + ReadStatsHelper.formatDuration(todaySec) + "</div>"
-                + "<div class='sub'>每日目标 " + ReadStatsHelper.TARGET_MINUTES + "分钟 · 完成度 " + todayPct
-                + "% · 近7天累计 " + ReadStatsHelper.formatDuration(weekTotalSec) + "（达标 " + weekFinish + " 天）</div>"
-                + "<div class='bar-bg'><div class='bar-fg' style='width:" + todayPct + "%'></div></div></div>"
-                + "<div class='card'><div class='title'>今日阅读器明细</div>" + appsHtml + "</div>"
-                + "<div class='card'><div class='title'>近 7 天阅读记录</div>" + daysHtml + "</div>"
+                + "<div class='sub'>今日完成 " + todayPct + "% · 历史累计 " + ReadStatsHelper.formatDuration(allTimeSec)
+                + " · 累计达标 <b>" + totalFinishDays + "</b> 天</div>"
+                + "<div class='bar-bg'><div class='bar-fg' style='width:" + todayPct + "%'></div></div>"
+                + "<div class='btns'>" + targetBtns + "</div></div>"
+                + "<div class='card'><div class='title'><span>近 30 天打卡热力图</span><span>实心=达标</span></div>"
+                + "<div class='heat'>" + heatmapHtml + "</div>"
+                + "<div class='legend'><span>□ 未读</span><span>■ 灰=未达标</span><span>■ 黑=已达标</span></div></div>"
+                + "<div class='card'><div class='title'><span>今日阅读器明细</span><span></span></div>" + appsHtml + "</div>"
+                + "<div class='card'><div class='title'><span>近 7 天阅读记录</span><span></span></div>" + weekHtml + "</div>"
                 + "</body></html>";
     }
 
-    private static long sumValues(Map<String, Long> map) {
-        long sum = 0L;
-        for (Long v : map.values()) {
-            sum += v.longValue();
+    private static String buildTargetButtons(int currentTarget) {
+        StringBuilder sb = new StringBuilder();
+        for (int opt : TARGET_OPTIONS) {
+            String cls = (opt == currentTarget) ? "btn on" : "btn";
+            sb.append("<a class='").append(cls).append("' href='moaan://setTarget?min=")
+                    .append(opt).append("'>").append(opt).append("分钟</a>");
         }
-        return sum;
+        return sb.toString();
+    }
+
+    private static String build30DayHeatmap(Context ctx, long targetSec) {
+        SimpleDateFormat dayFmt = new SimpleDateFormat("M/d", Locale.US);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 29; i >= 0; i--) {
+            long ms = ReadStatsHelper.getStartOfDayMillis(i);
+            long sec = LocalReadStore.getDaySeconds(ctx, LocalReadStore.toDateKey(ms));
+            String cls = (sec >= targetSec) ? "cell c2" : (sec >= 60L ? "cell c1" : "cell c0");
+            sb.append("<div class='").append(cls).append("'>")
+                    .append(i == 0 ? "今" : dayFmt.format(new Date(ms)))
+                    .append("</div>");
+        }
+        return sb.toString();
+    }
+
+    private static String build7DayBars(Context ctx, long todaySec, long targetSec) {
+        SimpleDateFormat fmt = new SimpleDateFormat("MM-dd (E)", Locale.CHINA);
+        long[] daySecs = new long[7];
+        String[] dayLabels = new String[7];
+        long maxSec = targetSec;
+        for (int i = 0; i < 7; i++) {
+            long s = ReadStatsHelper.getStartOfDayMillis(i);
+            long sec = (i == 0) ? todaySec : LocalReadStore.getDaySeconds(ctx, LocalReadStore.toDateKey(s));
+            daySecs[i] = sec;
+            dayLabels[i] = (i == 0) ? "今天" : fmt.format(new Date(s));
+            if (sec > maxSec) {
+                maxSec = sec;
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 7; i++) {
+            int pct = (int) Math.min(100L, (daySecs[i] * 100L) / maxSec);
+            String mark = (daySecs[i] >= targetSec) ? " ✓" : "";
+            sb.append("<div class='row'><div class='row-head'><span>")
+                    .append(dayLabels[i]).append(mark).append("</span><b>")
+                    .append(ReadStatsHelper.formatDuration(daySecs[i])).append("</b></div>")
+                    .append("<div class='bar-bg'><div class='bar-fg' style='width:")
+                    .append(pct).append("%'></div></div></div>");
+        }
+        return sb.toString();
+    }
+
+    private static String buildAppRows(Context ctx, List<Map.Entry<String, Long>> appList) {
+        if (appList.isEmpty()) {
+            return "<div class='empty'>今日暂无满 1 分钟的阅读记录</div>";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, Long> entry : appList) {
+            sb.append("<div class='app-row'><span>")
+                    .append(escapeHtml(getAppLabel(ctx, entry.getKey())))
+                    .append("</span><b>")
+                    .append(ReadStatsHelper.formatDuration(entry.getValue().longValue()))
+                    .append("</b></div>");
+        }
+        return sb.toString();
     }
 
     private static String getAppLabel(Context ctx, String pkg) {

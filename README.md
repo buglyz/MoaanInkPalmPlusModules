@@ -31,16 +31,17 @@
 
 ### 3. `moaan-offline-readtime`（LSPosed 墨案原厂桌面离线阅读时间 · 按需选装）
 - **源码目录**：[`moaan-offline-readtime/`](./moaan-offline-readtime)
-- **成品下载**：前往 [Releases](https://github.com/buglyz/MoaanInkPalmPlusModules/releases) 下载 `MoanOfflineReadTime-v1.4.apk`
+- **成品下载**：前往 [Releases](https://github.com/buglyz/MoaanInkPalmPlusModules/releases) 下载 `MoanOfflineReadTime-v2.0.apk`
 - **适用作用域**：`com.moan.launcher.epd305`（墨案默认桌面）
 - **功能特性**：
-  - 完全离线实时统计本机阅读时长（基于 `UsageStatsManager` 与墨案 `ReadAppList.xml` 白名单，30 天历史达标天数按日缓存零卡顿）；
-  - 圆环内百分比直接替换为中文阅读时间（`X分钟` / `X小时X分钟`）；
-  - 断网点击时间卡片直接打开高对比黑白离线统计详情页（今日总时长、阅读器明细、近 7 天柱状记录）。
+  - **离线本地持久化账本**：基于 `UsageStatsManager` 与墨案 `ReadAppList.xml` 白名单实时统计，并将每日阅读时长单调持久化到本地 `SharedPreferences`，突破系统 7~10 天记录清理限制，永久累计达标天数与历史总阅读时长；
+  - **跨午夜精准分段**：查询 `UsageEvents` 时前溯 12 小时并按当日 `[00:00, 24:00]` 区间裁剪，跨零点熬夜阅读不再丢失时长；
+  - **两行居中大字圆环显示**：圆环内百分比替换为中文阅读时长，超 1 小时自动分两行居中显示（上行 `X小时`、下行 `Y分钟`），字号清晰不缩水；
+  - **离线统计详情页（自定义目标 + 30 天打卡热力图）**：断网点击时间卡片直接打开高对比黑白离线详情页，支持一键切换每日阅读目标（`30 / 45 / 60 / 90` 分钟）、展示 30 天黑白打卡热力图、累计总时长/达标天数、今日各阅读器明细及近 7 天柱状图。
 
 ---
 
 ## 安装说明
 
 1. **Magisk 模块**：Magisk -> 模块 -> 从本地安装 -> 选择 `inkpalm-toolkit-v1.0.zip`（以及可选的 `inkpalm-weread-boost-v1.0.zip`）-> 重启。
-2. **LSPosed 模块**：Magisk 开启 Zygisk 并刷入 `LSPosed-v1.9.2-7024-zygisk-release.zip` 重启 -> 安装 `MoanOfflineReadTime-v1.4.apk` -> 在 LSPosed 中启用并勾选 `com.moan.launcher.epd305` -> 重启生效。
+2. **LSPosed 模块**：Magisk 开启 Zygisk 并刷入 `LSPosed-v1.9.2-7024-zygisk-release.zip` 重启 -> 安装 `MoanOfflineReadTime-v2.0.apk` -> 在 LSPosed 中启用并勾选 `com.moan.launcher.epd305` -> 重启生效。
