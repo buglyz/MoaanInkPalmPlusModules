@@ -2,6 +2,9 @@ package dev.moaan.offlinereadtime;
 
 import android.content.Context;
 import android.content.Intent;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.RelativeSizeSpan;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -164,7 +167,7 @@ public class HookEntry implements IXposedHookLoadPackage {
                 }
             });
 
-            XposedBridge.log("MoanOfflineReadTime v1.2 hooked successfully.");
+            XposedBridge.log("MoanOfflineReadTime v1.3 hooked successfully.");
         } catch (Throwable t) {
             XposedBridge.log("MoanOfflineReadTime init err: " + t);
         }
@@ -206,12 +209,30 @@ public class HookEntry implements IXposedHookLoadPackage {
                 numTv.setText(mins + "分钟");
             }
         } else {
-            numTv.setTextSize(18f);
-            numTv.setText(ReadStatsHelper.formatDuration(todaySec));
+            long hours = mins / 60L;
+            long remMins = mins % 60L;
+            float basePx = (origNumTextSizePx > 0f) ? origNumTextSizePx : 96f;
+            float scale = (hours >= 10L) ? 0.62f : 0.72f;
+            numTv.setSingleLine(true);
+            numTv.setTextSize(COMPLEX_UNIT_PX, basePx * scale);
+            numTv.setText(buildHourSpan(hours, remMins));
             if (unitTv != null) {
                 unitTv.setVisibility(View.GONE);
             }
         }
+    }
+
+    private static CharSequence buildHourSpan(long hours, long remMins) {
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        sb.append(String.valueOf(hours));
+        int u1Start = sb.length();
+        sb.append("小时");
+        sb.setSpan(new RelativeSizeSpan(0.42f), u1Start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.append(String.valueOf(remMins));
+        int u2Start = sb.length();
+        sb.append("分钟");
+        sb.setSpan(new RelativeSizeSpan(0.42f), u2Start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return sb;
     }
 
     private static TextView findPercentSibling(TextView numTv) {
